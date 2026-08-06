@@ -1,1 +1,678 @@
-PLACEHOLDER
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Suivi de production — Ponçage mâts</title>
+<style>
+  :root{
+    --bg:#0b0e14;
+    --panel:#12161f;
+    --panel-2:#181d29;
+    --border:#262c3a;
+    --text:#e8ebf1;
+    --muted:#8a93a6;
+    --green:#2ecc71;
+    --amber:#f5a623;
+    --red:#e74c3c;
+    --blue:#4a9eff;
+    --gray:#5a6274;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+  .wrap{max-width:1500px;margin:0 auto;padding:16px 20px 60px;}
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 0;border-bottom:1px solid var(--border);margin-bottom:18px;
+  }
+  header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px;}
+  header .clock{font-size:20px;color:var(--muted);font-variant-numeric:tabular-nums;}
+
+  .grid{display:grid;grid-template-columns:420px 1fr;gap:20px;}
+  @media (max-width:1050px){ .grid{grid-template-columns:1fr;} }
+
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;}
+  .panel h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px;}
+
+  /* --- Video --- */
+  .video-box{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden;}
+  video{width:100%;height:100%;object-fit:cover;display:block;}
+  canvas.overlay{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;}
+  .video-controls{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+
+  button{
+    background:var(--panel-2);color:var(--text);border:1px solid var(--border);
+    padding:10px 14px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:600;
+  }
+  button:hover{border-color:var(--blue);}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#031225;}
+  button.danger{background:transparent;border-color:var(--red);color:var(--red);}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+
+  .settings{margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
+  .settings label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px;}
+  .setting-row{margin-bottom:12px;}
+  .setting-row .val{color:var(--text);font-weight:600;float:right;}
+  input[type=range]{width:100%;accent-color:var(--blue);}
+  .hint{font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px;}
+
+  /* --- Dashboard --- */
+  .dash-top{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;margin-bottom:20px;}
+  @media (max-width:1350px){ .dash-top{grid-template-columns:1fr;} }
+
+  .status-card{
+    border-radius:14px;padding:26px;text-align:center;
+    border:1px solid var(--border);
+    transition:background .3s,border-color .3s;
+    background:var(--panel-2);
+  }
+  .status-card.active{background:rgba(46,204,113,.12);border-color:var(--green);}
+  .status-card.idle{background:rgba(245,166,35,.10);border-color:var(--amber);}
+  .status-card.waiting{background:var(--panel-2);border-color:var(--border);}
+  .status-badge{font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:10px;}
+  .status-card.active .status-badge{color:var(--green);}
+  .status-card.idle .status-badge{color:var(--amber);}
+  .status-timer{font-size:64px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;}
+  .status-sub{margin-top:10px;font-size:14px;color:var(--muted);}
+
+  .kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .kpi{background:var(--panel-2);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
+  .kpi .label{font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+  .kpi .value{font-size:34px;font-weight:800;margin-top:6px;font-variant-numeric:tabular-nums;}
+  .kpi .value small{font-size:16px;color:var(--muted);font-weight:600;}
+
+  .eff-wrap{margin-top:6px;}
+  .eff-bar-bg{background:var(--panel);border-radius:8px;height:14px;overflow:hidden;border:1px solid var(--border);margin-top:8px;}
+  .eff-bar-fill{height:100%;background:linear-gradient(90deg,var(--amber),var(--green));transition:width .4s;}
+
+  table{width:100%;border-collapse:collapse;font-size:14.5px;}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--border);}
+  th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;}
+  tbody tr:hover{background:var(--panel-2);}
+  .empty-row td{color:var(--muted);text-align:center;padding:20px;}
+
+  .table-actions{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .badge-count{background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:3px 10px;font-size:12.5px;color:var(--muted);}
+
+  .footer-note{margin-top:20px;font-size:12.5px;color:var(--muted);line-height:1.6;}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+  .dot.green{background:var(--green);} .dot.amber{background:var(--amber);} .dot.gray{background:var(--gray);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>🪵 Suivi de production — Ponçage des mâts</h1>
+    <div class="clock" id="clock">--:--:--</div>
+  </header>
+
+  <div class="grid">
+
+    <!-- LEFT: camera + settings -->
+    <div class="panel">
+      <h2>Caméra du poste</h2>
+      <div class="video-box">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas class="overlay" id="overlay"></canvas>
+      </div>
+      <div class="video-controls">
+        <button id="btnStart" class="primary">Démarrer le suivi</button>
+        <button id="btnStop" disabled>Arrêter</button>
+        <button id="btnManualEnd" disabled>Terminer le mât en cours</button>
+      </div>
+      <div class="hint">Dessinez un rectangle sur l'image pour cibler la zone de ponçage (optionnel). Cliquez pour effacer la zone et reprendre l'image entière.</div>
+
+      <div class="settings">
+        <h2>Réglages de détection</h2>
+        <div class="setting-row">
+          <label>Sensibilité au mouvement <span class="val" id="valSens">18</span></label>
+          <input type="range" id="sens" min="2" max="60" value="18">
+          <div class="hint">Plus bas = détecte des gestes plus fins. Trop bas = faux déclenchements (vibrations, passages).</div>
+        </div>
+        <div class="setting-row">
+          <label>Délai fin de mât (attente chariot) <span class="val" id="valChangeover">20 s</span></label>
+          <input type="range" id="changeover" min="5" max="60" value="20">
+          <div class="hint">Durée d'immobilité avant de considérer que le mât est terminé et évacué.</div>
+        </div>
+        <div class="setting-row">
+          <label>Durée mini pour valider un mât <span class="val" id="valMinMast">5 s</span></label>
+          <input type="range" id="minMast" min="1" max="30" value="5">
+          <div class="hint">Filtre les faux déclenchements trop courts.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: dashboard -->
+    <div>
+      <div class="dash-top">
+        <div class="status-card waiting" id="statusCard">
+          <div class="status-badge" id="statusBadge">SUIVI ARRÊTÉ</div>
+          <div class="status-timer" id="statusTimer">00:00</div>
+          <div class="status-sub" id="statusSub">Cliquez sur « Démarrer le suivi » pour activer la caméra</div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="label">Mâts aujourd'hui</div>
+            <div class="value" id="kpiToday">0</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Mâts / heure en cours</div>
+            <div class="value" id="kpiHour">0</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Temps moyen / mât</div>
+            <div class="value" id="kpiAvg">–</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Efficacité opérateur</div>
+            <div class="value" id="kpiEff">–</div>
+            <div class="eff-bar-bg"><div class="eff-bar-fill" id="effBar" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="table-actions">
+          <h2 style="margin:0;">Historique des mâts — aujourd'hui</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="badge-count" id="rowCount">0 mât</span>
+            <button id="btnExport">Exporter CSV</button>
+            <button id="btnReset" class="danger">Réinitialiser le jour</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Début</th>
+              <th>Fin</th>
+              <th>Temps de ponçage</th>
+              <th>Temps total (avec pauses)</th>
+              <th>Segments actifs</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr class="empty-row"><td colspan="6">Aucun mât enregistré pour le moment</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="footer-note">
+        <span class="dot green"></span>Ponçage en cours &nbsp;&nbsp;
+        <span class="dot amber"></span>Pause / rotation du mât &nbsp;&nbsp;
+        <span class="dot gray"></span>En attente d'un mât (chariot)<br>
+        Détection par analyse de mouvement dans l'image (aucune IA externe, aucune donnée envoyée sur internet — tout reste dans ce navigateur).
+        Les données sont sauvegardées automatiquement dans ce navigateur (localStorage) et exportables en CSV à tout moment.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Persistence helpers ----------
+  const STORE_KEY = "suiviProd_records_v1";
+  const SETTINGS_KEY = "suiviProd_settings_v1";
+  const ROI_KEY = "suiviProd_roi_v1";
+
+  function todayKey(d){
+    d = d || new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+
+  function loadAllRecords(){
+    try{ return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); }catch(e){ return {}; }
+  }
+  function saveAllRecords(all){
+    localStorage.setItem(STORE_KEY, JSON.stringify(all));
+  }
+  function addRecord(rec){
+    const all = loadAllRecords();
+    const day = todayKey(new Date(rec.startTime));
+    if(!all[day]) all[day] = [];
+    all[day].push(rec);
+    saveAllRecords(all);
+    return all[day];
+  }
+  function getTodayRecords(){
+    const all = loadAllRecords();
+    return all[todayKey()] || [];
+  }
+
+  function loadSettings(){
+    try{ return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); }catch(e){ return {}; }
+  }
+  function saveSettings(s){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+
+  // ---------- DOM refs ----------
+  const video = document.getElementById("video");
+  const overlay = document.getElementById("overlay");
+  const octx = overlay.getContext("2d");
+  const btnStart = document.getElementById("btnStart");
+  const btnStop = document.getElementById("btnStop");
+  const btnManualEnd = document.getElementById("btnManualEnd");
+  const btnExport = document.getElementById("btnExport");
+  const btnReset = document.getElementById("btnReset");
+
+  const sensInput = document.getElementById("sens");
+  const changeoverInput = document.getElementById("changeover");
+  const minMastInput = document.getElementById("minMast");
+  const valSens = document.getElementById("valSens");
+  const valChangeover = document.getElementById("valChangeover");
+  const valMinMast = document.getElementById("valMinMast");
+
+  const statusCard = document.getElementById("statusCard");
+  const statusBadge = document.getElementById("statusBadge");
+  const statusTimer = document.getElementById("statusTimer");
+  const statusSub = document.getElementById("statusSub");
+
+  const kpiToday = document.getElementById("kpiToday");
+  const kpiHour = document.getElementById("kpiHour");
+  const kpiAvg = document.getElementById("kpiAvg");
+  const kpiEff = document.getElementById("kpiEff");
+  const effBar = document.getElementById("effBar");
+
+  const tbody = document.getElementById("tbody");
+  const rowCount = document.getElementById("rowCount");
+  const clockEl = document.getElementById("clock");
+
+  // ---------- Settings state ----------
+  const savedSettings = loadSettings();
+  const settings = {
+    sensitivity: savedSettings.sensitivity ?? 18,
+    changeoverSec: savedSettings.changeoverSec ?? 20,
+    minMastSec: savedSettings.minMastSec ?? 5,
+    activeDebounceMs: 500,
+    idleDebounceMs: 1200
+  };
+  sensInput.value = settings.sensitivity;
+  changeoverInput.value = settings.changeoverSec;
+  minMastInput.value = settings.minMastSec;
+  valSens.textContent = settings.sensitivity;
+  valChangeover.textContent = settings.changeoverSec + " s";
+  valMinMast.textContent = settings.minMastSec + " s";
+
+  sensInput.addEventListener("input", () => {
+    settings.sensitivity = Number(sensInput.value);
+    valSens.textContent = settings.sensitivity;
+    saveSettings(settings);
+  });
+  changeoverInput.addEventListener("input", () => {
+    settings.changeoverSec = Number(changeoverInput.value);
+    valChangeover.textContent = settings.changeoverSec + " s";
+    saveSettings(settings);
+  });
+  minMastInput.addEventListener("input", () => {
+    settings.minMastSec = Number(minMastInput.value);
+    valMinMast.textContent = settings.minMastSec + " s";
+    saveSettings(settings);
+  });
+
+  // ---------- ROI (region of interest) selection ----------
+  let roi = null; // {x,y,w,h} in fraction 0..1
+  try{
+    const savedRoi = JSON.parse(localStorage.getItem(ROI_KEY) || "null");
+    if(savedRoi) roi = savedRoi;
+  }catch(e){}
+
+  let dragging = false, dragStart = null;
+  function resizeOverlay(){
+    overlay.width = overlay.clientWidth;
+    overlay.height = overlay.clientHeight;
+    drawRoi();
+  }
+  window.addEventListener("resize", resizeOverlay);
+
+  overlay.addEventListener("mousedown", (e) => {
+    const r = overlay.getBoundingClientRect();
+    dragStart = { x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height };
+    dragging = true;
+  });
+  overlay.addEventListener("mousemove", (e) => {
+    if(!dragging) return;
+    const r = overlay.getBoundingClientRect();
+    const cur = { x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height };
+    const x = Math.min(dragStart.x, cur.x), y = Math.min(dragStart.y, cur.y);
+    const w = Math.abs(cur.x-dragStart.x), h = Math.abs(cur.y-dragStart.y);
+    drawRoi({x,y,w,h});
+  });
+  window.addEventListener("mouseup", (e) => {
+    if(!dragging) return;
+    dragging = false;
+    const r = overlay.getBoundingClientRect();
+    const cur = { x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height };
+    const x = Math.min(dragStart.x, cur.x), y = Math.min(dragStart.y, cur.y);
+    const w = Math.abs(cur.x-dragStart.x), h = Math.abs(cur.y-dragStart.y);
+    if(w < 0.03 || h < 0.03){
+      roi = null; // treated as a click -> clear ROI
+    } else {
+      roi = {x,y,w,h};
+    }
+    localStorage.setItem(ROI_KEY, JSON.stringify(roi));
+    drawRoi();
+  });
+
+  function drawRoi(temp){
+    octx.clearRect(0,0,overlay.width,overlay.height);
+    const use = temp || roi;
+    if(!use) return;
+    const x = use.x*overlay.width, y = use.y*overlay.height, w = use.w*overlay.width, h = use.h*overlay.height;
+    octx.strokeStyle = "#4a9eff";
+    octx.lineWidth = 2;
+    octx.setLineDash([6,4]);
+    octx.strokeRect(x,y,w,h);
+    octx.fillStyle = "rgba(74,158,255,0.08)";
+    octx.fillRect(x,y,w,h);
+  }
+
+  // ---------- Motion analysis ----------
+  const SAMPLE_W = 160, SAMPLE_H = 120;
+  const sampleCanvas = document.createElement("canvas");
+  sampleCanvas.width = SAMPLE_W; sampleCanvas.height = SAMPLE_H;
+  const sctx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+  let prevFrame = null;
+
+  function computeMotionScore(){
+    sctx.drawImage(video, 0, 0, SAMPLE_W, SAMPLE_H);
+    let rx=0, ry=0, rw=SAMPLE_W, rh=SAMPLE_H;
+    if(roi){
+      rx = Math.round(roi.x*SAMPLE_W); ry = Math.round(roi.y*SAMPLE_H);
+      rw = Math.max(4, Math.round(roi.w*SAMPLE_W)); rh = Math.max(4, Math.round(roi.h*SAMPLE_H));
+      rw = Math.min(rw, SAMPLE_W-rx); rh = Math.min(rh, SAMPLE_H-ry);
+    }
+    const frame = sctx.getImageData(rx, ry, rw, rh);
+    const data = frame.data;
+
+    if(!prevFrame || prevFrame.width !== rw || prevFrame.height !== rh){
+      prevFrame = { width: rw, height: rh, gray: new Float32Array(rw*rh) };
+      for(let i=0, p=0; i<data.length; i+=4, p++){
+        prevFrame.gray[p] = 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+      }
+      return 0;
+    }
+
+    let diffSum = 0;
+    const n = rw*rh;
+    for(let i=0, p=0; i<data.length; i+=4, p++){
+      const g = 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+      diffSum += Math.abs(g - prevFrame.gray[p]);
+      prevFrame.gray[p] = g;
+    }
+    return diffSum / n; // ~0..255 scale
+  }
+
+  // ---------- State machine ----------
+  let stream = null;
+  let analysisTimer = null;
+  let running = false;
+
+  let smoothedScore = 0;
+  let subState = "idle"; // "idle" | "active" (raw motion state, debounced)
+  let rawActiveStart = null;
+  let rawIdleStart = null;
+
+  let lastActivityTime = null;
+  let currentMast = null; // {startTime, segments:[{start,end}], activeStart(if currently active)}
+
+  function fmtDuration(ms){
+    if(ms == null) return "–";
+    const s = Math.floor(ms/1000);
+    const h = Math.floor(s/3600);
+    const m = Math.floor((s%3600)/60);
+    const sec = s%60;
+    if(h>0) return `${h}h ${String(m).padStart(2,"0")}m ${String(sec).padStart(2,"0")}s`;
+    return `${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+  }
+  function fmtClock(ts){
+    const d = new Date(ts);
+    return d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  }
+
+  function segmentsActiveDuration(mast, now){
+    let total = 0;
+    for(const seg of mast.segments){
+      total += (seg.end ?? now) - seg.start;
+    }
+    return total;
+  }
+
+  function finalizeMast(endTime){
+    if(!currentMast) return;
+    // close an in-progress active segment if any
+    if(currentMast.segments.length && currentMast.segments[currentMast.segments.length-1].end == null){
+      currentMast.segments[currentMast.segments.length-1].end = endTime;
+    }
+    const activeMs = segmentsActiveDuration(currentMast, endTime);
+    if(activeMs >= settings.minMastSec*1000){
+      const rec = {
+        startTime: currentMast.startTime,
+        endTime: endTime,
+        activeMs: Math.round(activeMs),
+        wallMs: Math.round(endTime - currentMast.startTime),
+        segmentCount: currentMast.segments.length
+      };
+      addRecord(rec);
+      renderTable();
+      renderKpis();
+    }
+    currentMast = null;
+  }
+
+  function tick(){
+    const now = performance.now();
+    const wallNow = Date.now();
+    const rawScore = computeMotionScore();
+    smoothedScore = smoothedScore*0.6 + rawScore*0.4;
+    const motionNow = smoothedScore > settings.sensitivity;
+
+    if(motionNow){
+      lastActivityTime = wallNow;
+      if(rawActiveStart == null) rawActiveStart = now;
+      rawIdleStart = null;
+    } else {
+      if(rawIdleStart == null) rawIdleStart = now;
+      rawActiveStart = null;
+    }
+
+    // sub-state transitions with debounce
+    if(subState === "idle" && rawActiveStart != null && (now - rawActiveStart) >= settings.activeDebounceMs){
+      subState = "active";
+      const segStart = wallNow - (now - rawActiveStart);
+      if(!currentMast){
+        currentMast = { startTime: segStart, segments: [] };
+      }
+      currentMast.segments.push({ start: segStart, end: null });
+    } else if(subState === "active" && rawIdleStart != null && (now - rawIdleStart) >= settings.idleDebounceMs){
+      subState = "idle";
+      const segEnd = wallNow - (now - rawIdleStart);
+      if(currentMast && currentMast.segments.length){
+        currentMast.segments[currentMast.segments.length-1].end = segEnd;
+      }
+    }
+
+    // mast changeover: long idle -> finalize
+    if(currentMast && lastActivityTime != null){
+      const idleFor = wallNow - lastActivityTime;
+      if(idleFor >= settings.changeoverSec*1000){
+        finalizeMast(lastActivityTime);
+      }
+    }
+
+    updateStatusUI(wallNow);
+  }
+
+  function updateStatusUI(wallNow){
+    statusCard.classList.remove("active","idle","waiting");
+    if(currentMast && subState === "active"){
+      statusCard.classList.add("active");
+      statusBadge.textContent = "PONÇAGE EN COURS";
+      const activeMs = segmentsActiveDuration(currentMast, wallNow);
+      statusTimer.textContent = fmtDuration(activeMs);
+      statusSub.textContent = "Mât démarré à " + fmtClock(currentMast.startTime);
+    } else if(currentMast && subState === "idle"){
+      statusCard.classList.add("idle");
+      statusBadge.textContent = "PAUSE / ROTATION DU MÂT";
+      const activeMs = segmentsActiveDuration(currentMast, wallNow);
+      statusTimer.textContent = fmtDuration(activeMs);
+      const idleFor = lastActivityTime ? (wallNow - lastActivityTime) : 0;
+      const remain = Math.max(0, settings.changeoverSec*1000 - idleFor);
+      statusSub.textContent = "Fin du mât dans " + Math.ceil(remain/1000) + " s si aucune reprise";
+    } else {
+      statusCard.classList.add("waiting");
+      statusBadge.textContent = running ? "EN ATTENTE D'UN MÂT" : "SUIVI ARRÊTÉ";
+      statusTimer.textContent = "00:00";
+      statusSub.textContent = running ? "Le prochain geste de ponçage démarrera le chronomètre" : "Cliquez sur « Démarrer le suivi » pour activer la caméra";
+    }
+    btnManualEnd.disabled = !currentMast;
+  }
+
+  // ---------- KPIs & table ----------
+  function renderKpis(){
+    const records = getTodayRecords();
+    kpiToday.textContent = records.length;
+
+    const now = new Date();
+    const hourStart = new Date(now); hourStart.setMinutes(0,0,0);
+    const thisHour = records.filter(r => r.startTime >= hourStart.getTime());
+    kpiHour.textContent = thisHour.length;
+
+    if(records.length){
+      const avgMs = records.reduce((a,r)=>a+r.activeMs,0)/records.length;
+      kpiAvg.innerHTML = fmtDuration(avgMs);
+    } else {
+      kpiAvg.textContent = "–";
+    }
+
+    // efficiency = total active time today / total elapsed time since first activity today
+    if(records.length){
+      const totalActive = records.reduce((a,r)=>a+r.activeMs,0) + (currentMast ? segmentsActiveDuration(currentMast, Date.now()) : 0);
+      const firstStart = Math.min(...records.map(r=>r.startTime), currentMast ? currentMast.startTime : Infinity);
+      const totalElapsed = Date.now() - firstStart;
+      const eff = totalElapsed > 0 ? Math.min(100, (totalActive/totalElapsed)*100) : 0;
+      kpiEff.textContent = eff.toFixed(0) + " %";
+      effBar.style.width = eff.toFixed(0) + "%";
+    } else if(currentMast){
+      kpiEff.textContent = "–";
+      effBar.style.width = "0%";
+    } else {
+      kpiEff.textContent = "–";
+      effBar.style.width = "0%";
+    }
+  }
+
+  function renderTable(){
+    const records = getTodayRecords();
+    rowCount.textContent = records.length + (records.length>1 ? " mâts" : " mât");
+    if(!records.length){
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="6">Aucun mât enregistré pour le moment</td></tr>';
+      return;
+    }
+    const rows = records.slice().reverse().map((r,i) => {
+      const num = records.length - i;
+      return `<tr>
+        <td>${num}</td>
+        <td>${fmtClock(r.startTime)}</td>
+        <td>${fmtClock(r.endTime)}</td>
+        <td>${fmtDuration(r.activeMs)}</td>
+        <td>${fmtDuration(r.wallMs)}</td>
+        <td>${r.segmentCount}</td>
+      </tr>`;
+    });
+    tbody.innerHTML = rows.join("");
+  }
+
+  // ---------- CSV export ----------
+  function exportCsv(){
+    const all = loadAllRecords();
+    const days = Object.keys(all).sort();
+    let csv = "Date;Debut;Fin;Temps de poncage (s);Temps total avec pauses (s);Segments actifs\n";
+    for(const day of days){
+      for(const r of all[day]){
+        csv += [
+          day,
+          fmtClock(r.startTime),
+          fmtClock(r.endTime),
+          Math.round(r.activeMs/1000),
+          Math.round(r.wallMs/1000),
+          r.segmentCount
+        ].join(";") + "\n";
+      }
+    }
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "suivi_production_" + todayKey() + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ---------- Controls ----------
+  async function startTracking(){
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480 }, audio:false });
+      video.srcObject = stream;
+      await video.play();
+      resizeOverlay();
+      running = true;
+      btnStart.disabled = true;
+      btnStop.disabled = false;
+      prevFrame = null;
+      analysisTimer = setInterval(tick, 200);
+    } catch(err){
+      alert("Impossible d'accéder à la caméra : " + err.message + "\n\nAstuce : la page doit être servie en HTTPS ou depuis localhost, et l'accès caméra doit être autorisé dans le navigateur.");
+    }
+  }
+
+  function stopTracking(){
+    running = false;
+    if(analysisTimer) clearInterval(analysisTimer);
+    if(currentMast) finalizeMast(Date.now());
+    if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+    btnStart.disabled = false;
+    btnStop.disabled = true;
+    subState = "idle";
+    rawActiveStart = null; rawIdleStart = null;
+    updateStatusUI(Date.now());
+  }
+
+  btnStart.addEventListener("click", startTracking);
+  btnStop.addEventListener("click", stopTracking);
+  btnManualEnd.addEventListener("click", () => {
+    if(currentMast) finalizeMast(Date.now());
+  });
+  btnExport.addEventListener("click", exportCsv);
+  btnReset.addEventListener("click", () => {
+    if(!confirm("Supprimer toutes les données de production enregistrées aujourd'hui ?")) return;
+    const all = loadAllRecords();
+    delete all[todayKey()];
+    saveAllRecords(all);
+    renderTable();
+    renderKpis();
+  });
+
+  // ---------- Clock & periodic UI refresh ----------
+  function tickClock(){
+    clockEl.textContent = new Date().toLocaleTimeString("fr-FR");
+  }
+  setInterval(tickClock, 1000);
+  setInterval(() => { if(running) { updateStatusUI(Date.now()); renderKpis(); } }, 1000);
+  tickClock();
+
+  resizeOverlay();
+  renderTable();
+  renderKpis();
+  updateStatusUI(Date.now());
+})();
+</script>
+</body>
+</html>
