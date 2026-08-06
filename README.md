@@ -33,17 +33,21 @@ https://bastime.github.io/suivi-production-poncage/
 
 L'outil analyse le flux vidéo en continu (5 images/seconde) et calcule un score de mouvement par différence d'image (frame differencing), **séparément** sur les deux zones :
 
-- **Zone ponçage → VA** : si le score dépasse le seuil de sensibilité pendant ~0,5 s, l'opérateur est considéré actif (ponçage = VA). Sous le seuil pendant ~1,2 s, on repasse en arrêt (NVA) — sans que le mât ne soit terminé pour autant.
-- **Zone chariot → fin de mât** : si le score dépasse le seuil de sensibilité chariot pendant la « durée mini de passage » réglée (1,5 s par défaut), un passage de chariot est détecté. S'il y a un mât en cours, il est **immédiatement clôturé** à cet instant : VA = somme des temps actifs, NVA = temps total du mât moins VA.
+- **Zone ponçage → VA** : si le score dépasse le seuil de sensibilité pendant ~0,5 s, l'opérateur est considéré actif (ponçage = VA). Sous le seuil pendant le **délai avant arrêt (NVA)** réglé (3 s par défaut, ajustable), on repasse en arrêt (NVA) — sans que le mât ne soit terminé pour autant. Si l'outil compte trop de NVA pendant du travail réel (micro-pauses de repositionnement, dépoussiérage...), augmentez ce délai.
+- **Zone chariot → fin de mât** : la présence du chariot dans sa zone est confirmée dès ~0,3 s de mouvement soutenu, puis reste « active » tant que le mouvement ne s'arrête pas pendant au moins 1 s d'affilée — une brève interruption du signal pendant le passage (chariot qui ralentit, angle de caméra, reflet...) n'annule donc plus la détection. Une fois le chariot reparti, si sa présence totale a duré au moins la **durée mini de passage** réglée (1,5 s par défaut), un passage est validé. S'il y a un mât en cours, il est **immédiatement clôturé** à cet instant : VA = somme des temps actifs, NVA = temps total du mât moins VA.
 - Un nouveau mât démarre automatiquement dès que du mouvement de ponçage est à nouveau détecté (pas besoin d'un nouvel événement chariot pour démarrer).
 - Les mâts dont le temps VA est inférieur à la **durée mini pour valider un mât** (5 s par défaut) sont ignorés (filtre anti faux-positifs).
-- **Filet de sécurité** : si aucun événement chariot n'est détecté et que l'opérateur ne reprend jamais (zone chariot non définie, panne de détection...), le mât est automatiquement clôturé au bout de 20 minutes d'inactivité pour ne pas fausser les données, et marqué « ⏱ Sécurité » dans l'historique — ce n'est pas le mode de fonctionnement normal.
+- **Filet de sécurité** : si aucun événement chariot n'est détecté et que l'opérateur ne reprend jamais (zone chariot non définie, panne de détection...), le mât est automatiquement clôturé au bout de 20 minutes d'inactivité pour ne pas fausser les données, et marqué « ⏱ Sécurité » dans l'historique — ce n'est pas le mode de fonctionnement normal. Si vous voyez apparaître ce tag en fin de journée, c'est le signe que la zone chariot n'a pas capté un passage réel : vérifiez son cadrage et sa sensibilité.
 
-Ces réglages sont ajustables en temps réel dans le panneau de gauche et mémorisés d'une session à l'autre.
+Ces réglages sont ajustables en temps réel dans le panneau de gauche et mémorisés d'une session à l'autre **par adresse** (voir ci-dessous).
+
+### Important : les zones ne se mémorisent que par adresse
+Les zones dessinées et les réglages sont stockés dans le navigateur, associés à l'adresse (URL) utilisée. Si vous passez d'une adresse à une autre — fichier local (`localhost:8000`), GitHub Pages, aperçu de test — **les zones ne sont pas transférées automatiquement** : il faut les redessiner une fois sur la nouvelle adresse. Si un mât reste bloqué en cours toute la journée (aucun historique), le premier réflexe est de vérifier que la zone 🟧 chariot est bien définie sur l'adresse que vous utilisez réellement (le badge « Zone chariot : non définie » sous la vidéo le confirme).
 
 ### Limites à connaître
-Il s'agit d'une détection par **mouvement dans l'image**, pas d'une reconnaissance d'objet (le chariot n'est pas « reconnu » en tant que tel, seul un mouvement soutenu dans sa zone dédiée est détecté). Pour fiabiliser :
+Il s'agit d'une détection par **mouvement dans l'image**, pas d'une reconnaissance d'objet (le chariot n'est pas « reconnu » en tant que tel, seule sa présence prolongée dans sa zone dédiée est détectée). Pour fiabiliser :
 - cadrez la zone chariot le plus étroitement possible sur son trajet réel, à l'écart de toute autre source de mouvement (piétons, autres machines) ;
+- pendant un vrai passage, observez le panneau **Diagnostic mouvement** : la barre chariot doit clairement dépasser le seuil (trait blanc). Si elle ne le dépasse jamais, baissez la sensibilité chariot ; si elle dépasse en permanence même sans chariot, augmentez-la ;
 - si des piétons empruntent le même passage, augmentez la « durée mini de passage chariot » pour ne réagir qu'aux passages assez longs/soutenus (un chariot qui charge/décharge reste généralement plus longtemps qu'un piéton qui traverse) ;
 - évitez les zones à forte variation de lumière (porte de quai, lumière extérieure changeante) dans les deux zones ciblées ;
 - utilisez le panneau de diagnostic pour vérifier visuellement que les seuils sont bien calibrés avant de laisser tourner l'outil sans surveillance.

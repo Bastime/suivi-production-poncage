@@ -174,13 +174,18 @@
           <input type="range" id="sensSand" min="2" max="60" value="18">
         </div>
         <div class="setting-row">
+          <label>Délai avant arrêt (NVA) <span class="val" id="valIdleDelay">3.0 s</span></label>
+          <input type="range" id="idleDelay" min="10" max="80" value="30">
+          <div class="hint">Durée d'immobilité dans la zone ponçage avant de compter le temps comme NVA (arrêt). Augmentez si les micro-pauses normales du ponçage (repositionnement, dépoussiérage) sont comptées à tort comme de l'arrêt.</div>
+        </div>
+        <div class="setting-row">
           <label>Sensibilité — zone chariot <span class="val" id="valSensChariot">22</span></label>
           <input type="range" id="sensChariot" min="2" max="60" value="22">
         </div>
         <div class="setting-row">
           <label>Durée mini de passage chariot <span class="val" id="valForkMin">1.5 s</span></label>
           <input type="range" id="forkMin" min="5" max="50" value="15">
-          <div class="hint">Mouvement soutenu requis dans la zone chariot pour valider un passage (évite qu'une personne qui traverse déclenche une fin de mât).</div>
+          <div class="hint">Durée totale de présence du chariot dans sa zone (entrée à sortie) pour valider un passage — de courtes interruptions du mouvement pendant le passage n'annulent plus la détection.</div>
         </div>
         <div class="setting-row">
           <label>Durée mini pour valider un mât <span class="val" id="valMinMast">5 s</span></label>
@@ -342,10 +347,12 @@
   const pillChariot = document.getElementById("pillChariot");
 
   const sensSandInput = document.getElementById("sensSand");
+  const idleDelayInput = document.getElementById("idleDelay");
   const sensChariotInput = document.getElementById("sensChariot");
   const forkMinInput = document.getElementById("forkMin");
   const minMastInput = document.getElementById("minMast");
   const valSensSand = document.getElementById("valSensSand");
+  const valIdleDelay = document.getElementById("valIdleDelay");
   const valSensChariot = document.getElementById("valSensChariot");
   const valForkMin = document.getElementById("valForkMin");
   const valMinMast = document.getElementById("valMinMast");
@@ -385,13 +392,15 @@
     forkMinMs: savedSettings.forkMinMs ?? 1500,
     minMastSec: savedSettings.minMastSec ?? 5,
     activeDebounceMs: 500,
-    idleDebounceMs: 1200
+    idleDebounceMs: savedSettings.idleDebounceMs ?? 3000
   };
   sensSandInput.value = settings.sensSand;
+  idleDelayInput.value = Math.round(settings.idleDebounceMs/100);
   sensChariotInput.value = settings.sensChariot;
   forkMinInput.value = Math.round(settings.forkMinMs/100);
   minMastInput.value = settings.minMastSec;
   valSensSand.textContent = settings.sensSand;
+  valIdleDelay.textContent = (settings.idleDebounceMs/1000).toFixed(1) + " s";
   valSensChariot.textContent = settings.sensChariot;
   valForkMin.textContent = (settings.forkMinMs/1000).toFixed(1) + " s";
   valMinMast.textContent = settings.minMastSec + " s";
@@ -399,6 +408,11 @@
   sensSandInput.addEventListener("input", () => {
     settings.sensSand = Number(sensSandInput.value);
     valSensSand.textContent = settings.sensSand;
+    saveSettings(settings);
+  });
+  idleDelayInput.addEventListener("input", () => {
+    settings.idleDebounceMs = Number(idleDelayInput.value) * 100;
+    valIdleDelay.textContent = (settings.idleDebounceMs/1000).toFixed(1) + " s";
     saveSettings(settings);
   });
   sensChariotInput.addEventListener("input", () => {
@@ -562,10 +576,14 @@
   let rawIdleStart = null;
   let lastActivityTime = null;
 
+  const CHARIOT_ENTER_MS = 300;  // motion sustained this long to confirm the forklift has entered the zone
+  const CHARIOT_EXIT_MS = 1000;  // motion absent this long to confirm the forklift has fully left (absorbs brief signal dips mid-pass)
+
   let smoothedChariot = 0;
   let chariotState = "idle";
   let chariotRawActiveStart = null;
   let chariotRawIdleStart = null;
+  let chariotSegmentStart = null;
 
   let currentMast = null; // {startTime, segments:[{start,end}]}
 
@@ -666,15 +684,25 @@
         chariotRawActiveStart = null;
       }
 
-      if(chariotState === "idle" && chariotRawActiveStart != null && (now - chariotRawActiveStart) >= settings.forkMinMs){
+      // Confirm the forklift has entered the zone (short debounce, just to reject single-frame noise).
+      if(chariotState === "idle" && chariotRawActiveStart != null && (now - chariotRawActiveStart) >= CHARIOT_ENTER_MS){
         chariotState = "active";
-        forkliftEventsCount++;
-        kpiForklift.textContent = forkliftEventsCount;
-        if(currentMast){
-          finalizeMast(wallNow, "chariot");
-        }
-      } else if(chariotState === "active" && chariotRawIdleStart != null && (now - chariotRawIdleStart) >= 500){
+        chariotSegmentStart = wallNow - (now - chariotRawActiveStart);
+      }
+      // Confirm the forklift has fully left (longer debounce so a brief dip mid-pass doesn't reset detection).
+      else if(chariotState === "active" && chariotRawIdleStart != null && (now - chariotRawIdleStart) >= CHARIOT_EXIT_MS){
         chariotState = "idle";
+        const segmentEnd = wallNow - (now - chariotRawIdleStart);
+        const segmentDuration = segmentEnd - chariotSegmentStart;
+        chariotSegmentStart = null;
+        // Only count as a real forklift pass if the whole presence lasted long enough (filters quick pedestrian crossings).
+        if(segmentDuration >= settings.forkMinMs){
+          forkliftEventsCount++;
+          kpiForklift.textContent = forkliftEventsCount;
+          if(currentMast){
+            finalizeMast(segmentEnd, "chariot");
+          }
+        }
       }
     }
 
